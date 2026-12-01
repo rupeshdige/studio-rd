@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p class="muted">Your companies, logos, cover message and dropdown lists.</p></div></div>
+
+<section class="card" id="companies">
+  <h2 class="card-title">Your photography companies</h2>
+  <p class="muted small">Logo, name and contact details appear on every designed quote. Upload a transparent PNG logo for the best look.</p>
+  <div class="co-grid">
+  {% for c in my_companies %}
+    <form class="co-card" method="post" action="{{ url_for('settings_company') }}" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="id" value="{{ c.id }}">
+      <div class="co-logo">{% if c.logo %}<img src="{{ url_for('media', kind='logos', filename=c.logo) }}" alt="">{% else %}<span class="mono big">{{ c.name[:1] }}</span>{% endif %}</div>
+      <label>Company name <b class="req">*</b><input name="name" value="{{ c.name }}" required></label>
+      <label>Logo <input type="file" name="logo" accept="image/*" data-shrink="900"></label>
+      {% if c.logo %}<label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove current logo</label>{% endif %}
+      <label>Portfolio link <input name="portfolio_url" value="{{ c.portfolio_url or '' }}" placeholder="https://snapunity.com/Memoraa"></label>
+      <div class="grid2">
+        <label>Phone <input name="phone" value="{{ c.phone or '' }}"></label>
+        <label>Email <input name="email" value="{{ c.email or '' }}"></label>
+      </div>
+      <label>Instagram <input name="instagram" value="{{ c.instagram or '' }}" placeholder="@yourstudio"></label>
+      <label>Short tagline <span class="muted">(optional)</span><input name="tagline" value="{{ c.tagline or '' }}" placeholder="e.g. Candid · Cinematic · Timeless"></label>
+      <div class="co-actions">
+        <button class="btn primary" type="submit">Save</button>
+        {% if my_companies|length > 1 %}<button class="btn danger" type="submit" formaction="{{ url_for('settings_company_delete', cid=c.id) }}" formnovalidate onclick="return confirm('Remove this company?')">Remove</button>{% endif %}
+      </div>
+    </form>
+  {% endfor %}
+    <form class="co-card add" method="post" action="{{ url_for('settings_company') }}" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <h3>＋ Add another company</h3>
+      <label>Company name <b class="req">*</b><input name="name" required placeholder="e.g. RD Cinematics &amp; Photography"></label>
+      <label>Logo <input type="file" name="logo" accept="image/*" data-shrink="900"></label>
+      <label>Portfolio link <input name="portfolio_url" placeholder="https://…"></label>
+      <div class="grid2">
+        <label>Phone <input name="phone"></label>
+        <label>Email <input name="email"></label>
+      </div>
+      <label>Instagram <input name="instagram" placeholder="@yourstudio"></label>
+      <div class="co-actions"><button class="btn primary" type="submit">Add company</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="card" id="cover">
+  <h2 class="card-title">Cover page message</h2>
+  <p class="muted small">Line 1 is the big heading (<code>{companies}</code> becomes the selected company names), line 2 the quote, line 3 the services (separate with |), line 4 the closing line. Emoji work too 🤍✨</p>
+  <form method="post" action="{{ url_for('settings_welcome') }}" class="stack">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <textarea name="welcome" rows="7">{{ welcome }}</textarea>
+    <div class="form-actions"><button class="btn primary" type="submit">Save cover message</button></div>
+  </form>
+</section>
+
+<section class="card" id="lists">
+  <h2 class="card-title">Dropdown lists</h2>
+  <p class="muted small">These lists feed the quotation form. New items you type while making a quote are added automatically.</p>
+  {% for kind, label in option_kinds %}
+    <div class="optblock">
+      <h3>{{ label }}</h3>
+      <div class="chips-wrap">
+        {% for o in option_rows if o.kind == kind %}
+          <form method="post" action="{{ url_for('settings_option_delete', oid=o.id) }}" class="chip-del"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><span>{{ o.text }}</span><button type="submit" title="Remove">✕</button></form>
+        {% endfor %}
+      </div>
+      <form method="post" action="{{ url_for('settings_option_add') }}" class="add-inline">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="kind" value="{{ kind }}">
+        <input name="text" placeholder="Add new…" required><button class="btn ghost small" type="submit">Add</button>
+      </form>
+    </div>
+  {% endfor %}
+</section>
+
+<section class="card" id="account">
+  <h2 class="card-title">Account</h2>
+  <form method="post" action="{{ url_for('settings_account') }}" class="grid3">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <label>Your name <input name="owner_name" value="{{ me.owner_name or '' }}"></label>
+    <label>Login ID (mobile) <input value="{{ me.mobile }}" readonly class="ro"></label>
+    <span></span>
+    <label>Current password <input type="password" name="old_password" autocomplete="current-password"></label>
+    <label>New password <input type="password" name="new_password" minlength="6" autocomplete="new-password"></label>
+    <div class="form-actions"><button class="btn primary" type="submit">Update account</button></div>
+  </form>
+</section>
+{% endblock %}

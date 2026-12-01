@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
+{% block bodyclass %}auth{% endblock %}
+{% block shell %}
+<div class="auth-wrap">
+  <div class="auth-art">
+    <div class="auth-art-in">
+      <div class="brand big"><span class="brand-script">Studio</span><span class="brand-rd">RD</span></div>
+      <p class="auth-tag">Set up your studio<br>in under a minute.</p>
+      <ul class="auth-points">
+        <li>Your mobile number is your login ID</li>
+        <li>Your company name &amp; logo appear on every quote</li>
+        <li>Add more companies any time in Settings</li>
+      </ul>
+    </div>
+  </div>
+  <div class="auth-card">
+    <h1>Create your account</h1>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    <form method="post" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label>Photography company name <b class="req">*</b>
+        <input name="company" value="{{ form.get('company','') }}" placeholder="e.g. Memoraa Photography &amp; Films" required autofocus>
+      </label>
+      <label>Company logo <span class="muted">(optional – you can add later)</span>
+        <input name="logo" type="file" accept="image/*" data-shrink="900">
+      </label>
+      <label>Your name <span class="muted">(optional)</span>
+        <input name="owner_name" value="{{ form.get('owner_name','') }}">
+      </label>
+      <label>Mobile number – this is your login ID <b class="req">*</b>
+        <input name="mobile" type="tel" inputmode="numeric" value="{{ form.get('mobile','') }}" placeholder="10-digit mobile" required>
+      </label>
+      <div class="grid2">
+        <label>Password <b class="req">*</b><input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
+        <label>Confirm password <b class="req">*</b><input name="password2" type="password" minlength="6" autocomplete="new-password" required></label>
+      </div>
+      <button class="btn primary block" type="submit">Create account</button>
+    </form>
+    <p class="auth-alt">Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+  </div>
+</div>
+{% endblock %}

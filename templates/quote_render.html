@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ q.number }} – {{ names }}</title>
+<link rel="stylesheet" href="{{ asset('static', 'fonts/fonts.css') }}">
+<link rel="stylesheet" href="{{ asset('static', 'css/quote.css') }}">
+</head>
+<body class="{{ mode }}">
+
+{% macro bg(url) %}{% if url %}background-image:url('{{ url }}'){% endif %}{% endmacro %}
+{% macro cls(url) %}{{ '' if url else 'none' }}{% endmacro %}
+{% macro logo(c) %}<div class="logo-badge">{% if c.logo_url %}<img src="{{ c.logo_url }}" alt="">{% else %}<span class="logo-mono">{{ c.initials }}</span>{% endif %}</div>{% endmacro %}
+{% macro ornament(color='#c9a15b') %}<svg class="orn" viewBox="0 0 220 18" fill="none"><path d="M0 9H88M132 9H220" stroke="{{ color }}" stroke-width="1"/><path d="M110 1L118 9L110 17L102 9Z" fill="{{ color }}"/><circle cx="94" cy="9" r="2" fill="{{ color }}"/><circle cx="126" cy="9" r="2" fill="{{ color }}"/></svg>{% endmacro %}
+{% macro foot(p) %}<div class="pg-foot"><span>{{ names }}</span><span>{{ '%02d' % p.n }} / {{ '%02d' % p.total }}</span></div>{% endmacro %}
+{% macro check() %}<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="none" stroke="#c9a15b" stroke-width="1.4"/><path d="M7 12.5l3.2 3.2L17 8.8" fill="none" stroke="#e7cb92" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+
+{% for p in layout %}
+
+{# ================= COVER ================= #}
+{% if p.type == 'cover' %}
+<section class="page cover">
+  <div class="blend cv-photo {{ cls(pick(0)) }}" style="{{ bg(pick(0)) }}"></div>
+  <div class="cv-shade"></div>
+  <div class="frame"></div>
+  <div class="cv-left">
+    <div class="logos">
+      {% for c in comps %}<div class="logo-wrap">{{ logo(c) }}<span>{{ c.name }}</span></div>{% endfor %}
+    </div>
+    <div class="kicker">Photography · Cinematics · Films</div>
+    <div>
+      {% if headline_pre %}<div class="script cv-pre">{{ headline_pre }}</div>{% endif %}
+      <h1 class="cv-title {{ 'sm' if headline|length > 95 else ('md' if headline|length > 48 else '') }}">{{ emo(headline) }}</h1>
+    </div>
+    {% if tagline %}<p class="cv-quote">{{ emo(tagline) }}</p>{% endif %}
+    {% if services %}<ul class="svc">{% for s in services %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+    {% for l in extra %}<p class="cv-note">{{ emo(l) }}</p>{% endfor %}
+    {% set links = comps | selectattr('portfolio_url') | list %}
+    {% if links %}
+    <div class="portfolio">
+      {% for c in links %}<a href="{{ c.portfolio_url }}">Portfolio <b>{{ c.portfolio_url | replace('https://','') | replace('http://','') | trim('/') }}</b></a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="cv-prep">Prepared for<b>{{ q.cust_name }}</b><small>{{ q.number }} · {{ q.created_at | dtime }}</small></div>
+</section>
+
+{# ================= INTRO ================= #}
+{% elif p.type == 'intro' %}
+<section class="page intro">
+  <div class="in-left">
+    <div class="script">Prepared exclusively for</div>
+    <h2 class="in-name">{{ q.cust_name }}</h2>
+    <div class="in-meta">{{ q.cust_place }} &nbsp;·&nbsp; +91 {{ q.cust_mobile }}</div>
+    {{ ornament('#a67c3a') }}
+    <dl class="in-facts">
+      <div><dt>Quotation No.</dt><dd>{{ q.number }}</dd></div>
+      <div><dt>Date</dt><dd>{{ q.created_at | dtime }}</dd></div>
+      {% if q.valid_till %}<div><dt>Valid till</dt><dd>{{ q.valid_till | dshort }}</dd></div>{% endif %}
+    </dl>
+    <div class="in-events">
+      <h4>Events covered</h4>
+      {% for d in days_summary[:5] %}<div class="ev"><b>{{ d.main_event }}</b><span>{{ d.date | dshort }}</span></div>{% endfor %}
+      {% if days_summary|length > 5 %}<div class="more">+ {{ days_summary|length - 5 }} more day(s)</div>{% endif %}
+    </div>
+  </div>
+  <div class="in-gallery">
+    <div class="cap">Moments we love</div>
+    <div class="arch a1 {{ cls(pick(1)) }}" style="{{ bg(pick(1)) }}"></div>
+    <div class="arch a2 {{ cls(pick(2)) }}" style="{{ bg(pick(2)) }}"></div>
+    <div class="arch a3 {{ cls(pick(3)) }}" style="{{ bg(pick(3)) }}"></div>
+  </div>
+  {{ foot(p) }}
+</section>
+
+{# ================= EVENT ================= #}
+{% elif p.type == 'event' %}
+{% set ph = pick(2 + p.day_index) %}
+<section class="page event {{ 'dark' if p.day_index % 2 == 0 else 'light' }} {{ 'flip' if p.day_index % 2 == 1 }}">
+  <div class="blend ev-photo {{ cls(ph) }}" style="{{ bg(ph) }}"></div>
+  <div class="ev-tint"></div>
+  <div class="ev-big">{{ '%02d' % (p.day_index + 1) }}</div>
+  <div class="ev-body">
+    <div class="ev-kicker">Day {{ p.day_index + 1 }}{% if p.parts > 1 %} &nbsp;·&nbsp; part {{ p.part + 1 }} of {{ p.parts }}{% endif %}</div>
+    <h2 class="script ev-title">{{ p.day.main_event }}</h2>
+    <div class="ev-date">{{ p.day.date | dfull }}</div>
+    <div class="ev-line"></div>
+    {% for it in p.entries %}
+      {% if it.kind == 'sub' %}
+        <h3 class="ev-sub">{{ it.name }}{% if it.contd %} <small>(continued)</small>{% endif %}</h3>
+      {% else %}
+        <div class="ev-row">
+          <div class="svc-name">{{ it.service }}{% if it.note %}<small>{{ it.note }}</small>{% endif %}</div>
+          <span class="dots"></span>
+          {% if it.amount %}<div class="amt">{{ it.amount | inr }}</div>{% else %}<div class="amt inc">Included</div>{% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+    {% if p.last %}
+    <div class="ev-total"><span>Day {{ p.day_index + 1 }} total</span><b>{{ p.day_total | inr }}</b></div>
+    {% endif %}
+  </div>
+  {{ foot(p) }}
+</section>
+
+{# ================= SUMMARY ================= #}
+{% elif p.type == 'summary' %}
+{% set sp = pick(3) %}
+<section class="page summary">
+  <div class="blend sm-bg {{ cls(sp) }}" style="{{ bg(sp) }}"></div>
+  <div class="sm-left">
+    <div class="script">Your Investment</div>
+    <h2>Quotation Summary</h2>
+    <div class="sm-days {{ 'many' if days_summary|length > 6 }}">
+      {% for d in days_summary %}
+      <div class="sm-row"><div><b>Day {{ loop.index }} · {{ d.main_event }}</b><small>{{ d.date | dshort }}</small></div><span class="dots"></span><div class="amt">{{ d.total | inr }}</div></div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="sm-card">
+    <div class="k">Investment</div>
+    {{ ornament('#c9a15b') }}
+    <div class="sm-lines">
+      <div class="sm-line"><span>Sub total</span><b>{{ q.subtotal | inr }}</b></div>
+      {% if q.discount_pct %}<div class="sm-line disc"><span>Discount ({{ q.discount_pct | round(2) | string | replace('.0','') }}%)</span><b>− {{ q.discount_amt | inr }}</b></div>{% endif %}
+    </div>
+    <div class="sm-final">
+      <div class="k">Total Investment</div>
+      <b>{{ q.final_amt | inr }}</b>
+      {% if q.discount_pct %}<span class="save">You save {{ q.discount_amt | inr }}</span>{% endif %}
+    </div>
+    {% if q.valid_till %}<div class="sm-valid">This quotation is valid till {{ q.valid_till | dshort }}</div>{% endif %}
+  </div>
+  {{ foot(p) }}
+</section>
+
+{# ================= INCLUSIONS ================= #}
+{% elif p.type == 'inclusions' %}
+{% set ip = pick(4) %}
+<section class="page incl dark">
+  <div class="incl-body">
+    <div class="script">{{ "What's" if p.first else "What's" }}</div>
+    <h2>Included in your package{% if not p.first %} <small style="font:italic 500 22px 'Cormorant Garamond'">(continued)</small>{% endif %}</h2>
+    <ul class="checks">
+      {% for t in p.entries %}<li>{{ check() }}<span>{{ t }}</span></li>{% endfor %}
+    </ul>
+  </div>
+  <div class="arch {{ cls(ip) }}" style="{{ bg(ip) }}"></div>
+  {{ foot(p) }}
+</section>
+
+{# ================= TERMS ================= #}
+{% elif p.type == 'terms' %}
+<section class="page terms light">
+  <div class="corner"></div>
+  <div class="t-head"><span class="script">Please read</span><h2>Terms &amp; Conditions{% if not p.first %} <small style="font:italic 500 20px 'Cormorant Garamond'">(continued)</small>{% endif %}</h2></div>
+  <ol class="terms-list" start="{{ p.start }}" style="counter-reset:t {{ p.start - 1 }}">
+    {% for t in p.entries %}<li>{{ t }}</li>{% endfor %}
+  </ol>
+  {{ foot(p) }}
+</section>
+
+{# ================= THANK YOU ================= #}
+{% elif p.type == 'thanks' %}
+{% set tp = pick(-1) %}
+<section class="page thanks">
+  <div class="blend th-photo {{ cls(tp) }}" style="{{ bg(tp) }}"></div>
+  <div class="th-shade"></div>
+  <div class="frame"></div>
+  <div class="th-center">
+    <div class="logos">{% for c in comps %}<div class="logo-wrap">{{ logo(c) }}</div>{% endfor %}</div>
+    <div class="script th-script">Thank You</div>
+    <p class="th-line">for considering us to capture your story. We can’t wait to create something timeless together {{ emo('🤍') }}</p>
+    <div class="th-contacts">
+      {% for c in comps %}
+      <div class="th-card">
+        <h4>{{ c.name }}</h4>
+        <p>
+          {% if c.phone %}☎ &nbsp;+91 {{ c.phone }}<br>{% endif %}
+          {% if c.email %}✉ &nbsp;{{ c.email }}<br>{% endif %}
+          {% if c.instagram %}@ &nbsp;{{ c.instagram | trim('@') }}<br>{% endif %}
+          {% if c.portfolio_url %}{{ c.portfolio_url | replace('https://','') | replace('http://','') | trim('/') }}{% endif %}
+        </p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% endfor %}
+
+{% if mode == 'web' %}
+{% if show_toolbar %}
+<div class="tb" id="tb">
+  <div class="tb-hint" id="tbHint">{% if autoprint %}In the print window choose <b>Save as PDF</b> as the destination, then Save.{% else %}{{ q.number }} · {{ names }}{% endif %}</div>
+  <button type="button" id="tbPrint">⬇ Download PDF</button>
+</div>
+{% endif %}
+<script>
+  (function () {
+    function fit() { document.body.style.zoom = Math.min(1.25, document.documentElement.clientWidth / 1320); }
+    fit(); addEventListener('resize', fit);
+    var AUTO = {{ 'true' if autoprint else 'false' }};
+    var NAME = {{ pdf_name | tojson }};
+    var old = document.title;
+    function doPrint() {                       // file name suggested by "Save as PDF"
+      document.title = NAME.replace(/\.pdf$/i, '');
+      setTimeout(function () { window.print(); }, 50);
+    }
+    addEventListener('afterprint', function () { document.title = old; });
+    var b = document.getElementById('tbPrint');
+    if (b) b.addEventListener('click', function () {
+      document.getElementById('tbHint').innerHTML = 'In the print window choose <b>Save as PDF</b> as the destination, then Save.';
+      doPrint();
+    });
+    if (AUTO) {
+      var imgs = Array.prototype.slice.call(document.images);
+      var waits = [document.fonts ? document.fonts.ready : Promise.resolve()];
+      imgs.forEach(function (i) { if (!i.complete) waits.push(new Promise(function (r) { i.onload = i.onerror = r; })); });
+      // photos are CSS backgrounds: wait for them too
+      Array.prototype.slice.call(document.querySelectorAll('[style*="background-image"]')).forEach(function (el) {
+        var m = /url\(['"]?([^'")]+)['"]?\)/.exec(el.getAttribute('style') || '');
+        if (m) waits.push(new Promise(function (r) { var im = new Image(); im.onload = im.onerror = r; im.src = m[1]; }));
+      });
+      Promise.all(waits).then(function () { setTimeout(doPrint, 300); });
+    }
+  })();
+</script>
+{% endif %}
+</body>
+</html>

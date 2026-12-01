@@ -1,0 +1,5 @@
+# Only for running on your own computer / a VPS (NOT needed on Vercel)
+-r requirements.txt
+waitress>=3.0
+# optional: makes "Download PDF" create the file on the server using Chrome
+playwright>=1.40

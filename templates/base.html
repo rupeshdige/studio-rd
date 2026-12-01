@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Studio RD{% endblock %} · Studio RD</title>
+<meta name="csrf-token" content="{{ csrf_token }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+{% block shell %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('master') }}"><span class="brand-script">Studio</span><span class="brand-rd">RD</span></a>
+  <div class="who">
+    {% for c in my_companies[:2] %}
+      {% if c.logo %}<img class="who-logo" src="{{ url_for('media', kind='logos', filename=c.logo) }}" alt="">{% endif %}
+    {% endfor %}
+    <span class="who-name">{{ my_companies | map(attribute='name') | join(' & ') }}</span>
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="linkbtn" type="submit">Log out</button></form>
+  </div>
+</header>
+<nav class="tabs">
+  <a href="{{ url_for('contacts') }}" class="{{ 'on' if active=='contacts' }}"><i>☎</i><span>Contacts</span></a>
+  <a href="{{ url_for('quote_new') }}" class="{{ 'on' if active=='quote' }}"><i>✎</i><span>Quotation</span></a>
+  <a href="{{ url_for('master') }}" class="{{ 'on' if active=='master' }}"><i>◫</i><span>Master</span></a>
+  <a href="{{ url_for('settings') }}" class="{{ 'on' if active=='settings' }}"><i>⚙</i><span>Settings</span></a>
+</nav>
+<main class="wrap">
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}
+<div id="toast" class="toast" role="status"></div>
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

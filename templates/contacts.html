@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Contacts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Contacts</h1><p class="muted">Create a customer once – their details fill in automatically when you make a quote.</p></div>
+</div>
+
+<section class="card">
+  <h2 class="card-title">Add new contact</h2>
+  <form method="post" action="{{ url_for('contact_create') }}" class="grid4">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <label>Customer name <b class="req">*</b><input name="name" required placeholder="Full name"></label>
+    <label>Mobile number <b class="req">*</b><input name="mobile" type="tel" inputmode="numeric" required placeholder="10-digit mobile"></label>
+    <label>Place <b class="req">*</b><input name="place" required placeholder="City / venue town"></label>
+    <label>Email ID <span class="muted">(optional)</span><input name="email" type="email" placeholder="name@email.com"></label>
+    <div class="form-actions"><button class="btn primary" type="submit">Save contact</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2 class="card-title">All contacts <span class="pill">{{ contacts|length }}</span></h2>
+    <form method="get" class="search"><input name="q" value="{{ q }}" placeholder="Search name, mobile, place…"><button class="btn ghost" type="submit">Search</button></form>
+  </div>
+  {% if contacts %}
+  <div class="table-wrap">
+  <table class="table responsive">
+    <thead><tr><th>Name</th><th>Mobile</th><th>Place</th><th>Email</th><th>Quotes</th><th></th></tr></thead>
+    <tbody>
+    {% for c in contacts %}
+      <tr>
+        <td data-l="Name"><b>{{ c.name }}</b></td>
+        <td data-l="Mobile"><a href="tel:{{ c.mobile }}">{{ c.mobile }}</a></td>
+        <td data-l="Place">{{ c.place }}</td>
+        <td data-l="Email">{{ c.email or '—' }}</td>
+        <td data-l="Quotes">{{ c.quote_count }}</td>
+        <td class="actions">
+          <button class="btn small ghost" type="button" data-edit='{{ {"id": c.id, "name": c.name, "mobile": c.mobile, "place": c.place, "email": c.email or ""} | tojson_attr }}'>Edit</button>
+          <form method="post" action="{{ url_for('contact_delete', cid=c.id) }}" onsubmit="return confirm('Delete this contact? Existing quotes are kept.')">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="btn small danger" type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">No contacts yet. Add your first customer above ✨</div>
+  {% endif %}
+</section>
+
+<dialog id="editDlg" class="dlg">
+  <form method="post" id="editForm" class="stack">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <h2 class="card-title">Edit contact</h2>
+    <label>Customer name <b class="req">*</b><input name="name" required></label>
+    <label>Mobile number <b class="req">*</b><input name="mobile" type="tel" required></label>
+    <label>Place <b class="req">*</b><input name="place" required></label>
+    <label>Email ID<input name="email" type="email"></label>
+    <div class="dlg-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary" type="submit">Update</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const dlg = document.getElementById('editDlg'), form = document.getElementById('editForm');
+document.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+  const c = JSON.parse(b.dataset.edit);
+  form.action = '/contacts/' + c.id;
+  ['name','mobile','place','email'].forEach(k => form.elements[k].value = c[k]);
+  dlg.showModal();
+}));
+dlg.querySelector('[data-close]').onclick = () => dlg.close();
+</script>
+{% endblock %}

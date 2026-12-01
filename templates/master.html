@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Master{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Master</h1><p class="muted">Track every quote – follow-ups, bookings, deposits and lost reasons.</p></div>
+  <div class="head-actions">
+    <a class="btn ghost" href="{{ url_for('master_csv') }}">⬇ Export CSV</a>
+    <a class="btn primary" href="{{ url_for('quote_new') }}">＋ New quotation</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><span>Open quotes</span><b>{{ stats.open_n }}</b><small>{{ stats.open_v | inr }} pending</small></div>
+  <div class="stat warn {{ 'pulse' if stats.due }}"><span>Calls due</span><b>{{ stats.due }}</b><small>today &amp; overdue</small></div>
+  <div class="stat good"><span>Booked</span><b>{{ stats.booked_n }}</b><small>{{ stats.booked_v | inr }}</small></div>
+  <div class="stat"><span>Deposit received</span><b>{{ stats.collected | inr }}</b><small>MBD collected</small></div>
+  <div class="stat bad"><span>Outstanding</span><b>{{ stats.outstanding | inr }}</b><small>balance to collect</small></div>
+  <div class="stat"><span>Lost</span><b>{{ stats.lost_n }}</b><small>{{ ('Conversion ' ~ stats.conv ~ '%') if stats.conv is not none else '—' }}</small></div>
+</div>
+
+<section class="card">
+  <div class="card-head wrap-head">
+    <div class="filters">
+      <a class="fpill {{ 'on' if flt=='all' }}" href="?status=all">All <i>{{ all_n }}</i></a>
+      <a class="fpill {{ 'on' if flt=='due' }}" href="?status=due">Call due <i>{{ stats.due }}</i></a>
+      {% for k, l in STATUSES %}<a class="fpill s-{{ k }} {{ 'on' if flt==k }}" href="?status={{ k }}">{{ l }} <i>{{ counts[k] }}</i></a>{% endfor %}
+    </div>
+    <form method="get" class="search"><input type="hidden" name="status" value="{{ flt }}"><input name="q" value="{{ q }}" placeholder="Search quote, name, mobile…"><button class="btn ghost" type="submit">Search</button></form>
+  </div>
+
+  {% if rows %}
+  <div class="table-wrap">
+  <table class="table responsive master">
+    <thead><tr><th>Quote</th><th>Customer</th><th>Event</th><th class="num">Quote ₹</th><th>Status</th><th>Call-back</th><th class="num">Booked / MBD / Due</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      {% set overdue = r.status in ('quoted','followup') and r.followup_date and r.followup_date <= today %}
+      <tr class="{{ 'row-due' if overdue }}">
+        <td data-l="Quote"><a href="{{ url_for('quote_view', qid=r.id) }}"><b>{{ r.number }}</b></a><br><small class="muted">{{ r.created_at | dtime }}</small><br><small class="muted">{{ r.company_names | join(' & ') }}</small></td>
+        <td data-l="Customer"><b>{{ r.cust_name }}</b><br><small><a href="tel:{{ r.cust_mobile }}">{{ r.cust_mobile }}</a> · {{ r.cust_place }}</small></td>
+        <td data-l="Event">{{ r.events }}<br><small class="muted">{{ r.event_date | dshort }}{% if r.event_dates_n > 1 %} (+{{ r.event_dates_n - 1 }} day){% endif %}</small></td>
+        <td data-l="Quote ₹" class="num"><b>{{ r.final_amt | inr }}</b>{% if r.discount_pct %}<br><small class="muted">{{ r.discount_pct|round(1) }}% off</small>{% endif %}</td>
+        <td data-l="Status"><span class="pill status-{{ r.status }}">{{ status_label[r.status] }}</span>{% if r.status=='lost' and r.lost_reason %}<br><small class="muted">{{ r.lost_reason }}</small>{% endif %}</td>
+        <td data-l="Call-back">{% if r.followup_date and r.status in ('quoted','followup') %}<b class="{{ 'due-txt' if overdue }}">{{ r.followup_date | dshort }}</b>{% if r.followup_note %}<br><small class="muted">{{ r.followup_note }}</small>{% endif %}{% else %}—{% endif %}</td>
+        <td data-l="Booked / MBD / Due" class="num">
+          {% if r.status=='booked' %}<b>{{ r.booked_amt | inr }}</b><br><small>MBD {{ (r.mbd or 0) | inr }}</small><br><small class="{{ 'due-txt' if r.outstanding }}">Due {{ r.outstanding | inr }}</small>{% else %}—{% endif %}
+        </td>
+        <td class="actions">
+          <button class="btn small primary" type="button" data-upd='{{ {"id": r.id, "number": r.number, "name": r.cust_name, "status": r.status, "followup_date": r.followup_date or "", "followup_note": r.followup_note or "", "final": r.final_amt, "booked": r.booked_amt or r.final_amt, "mbd": r.mbd or 0, "lost": r.lost_reason or ""} | tojson_attr }}'>Update</button>
+          <a class="btn small ghost" href="{{ url_for('quote_view', qid=r.id) }}">View</a>
+          <a class="btn small ghost" href="{{ url_for('quote_edit', qid=r.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('quote_duplicate', qid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="btn small ghost" type="submit" title="Copy this quote">Copy</button></form>
+          <form method="post" action="{{ url_for('quote_delete', qid=r.id) }}" onsubmit="return confirm('Delete quote {{ r.number }}?')"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="btn small danger" type="submit">✕</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">{% if all_n %}No quotes match this filter.{% else %}No quotes yet. <a href="{{ url_for('quote_new') }}">Create your first quotation →</a>{% endif %}</div>
+  {% endif %}
+</section>
+
+<dialog id="updDlg" class="dlg wide">
+  <form id="updForm" class="stack">
+    <h2 class="card-title" id="updTitle">Update quote</h2>
+    <p class="muted small" id="updSub"></p>
+    <div class="status-radios" id="statusRadios">
+      {% for k, l in STATUSES %}<label class="sr s-{{ k }}"><input type="radio" name="status" value="{{ k }}"><span>{{ l }}</span></label>{% endfor %}
+    </div>
+
+    <div class="sect" data-show="quoted followup">
+      <div class="grid2">
+        <label>Call-back date <input type="date" name="followup_date"></label>
+        <div class="quick"><span class="muted small">Quick set:</span>
+          <button type="button" class="chip" data-days="1">Tomorrow</button>
+          <button type="button" class="chip" data-days="2">+2 days</button>
+          <button type="button" class="chip" data-days="3">+3 days</button>
+          <button type="button" class="chip" data-days="7">+1 week</button>
+        </div>
+      </div>
+      <label>Note <input name="followup_note" placeholder="e.g. Discussing with family, call after 2 days"></label>
+    </div>
+
+    <div class="sect" data-show="booked">
+      <div class="grid3">
+        <label>Final booked amount ₹ <b class="req">*</b><input type="number" inputmode="decimal" name="booked_amt" min="0" step="any"></label>
+        <label>Minimum booking deposit (MBD) ₹<input type="number" inputmode="decimal" name="mbd" min="0" step="any"></label>
+        <label>Outstanding ₹<input name="outstanding" readonly class="ro"></label>
+      </div>
+    </div>
+
+    <div class="sect" data-show="lost">
+      <label>Reason <b class="req">*</b>
+        <select name="lost_select">{% for x in lost_reasons %}<option>{{ x }}</option>{% endfor %}</select>
+      </label>
+      <label>Details <input name="lost_text" placeholder="Optional more detail (e.g. went with X studio at ₹…)"></label>
+    </div>
+
+    <p id="updErr" class="hint warn" hidden></p>
+    <div class="dlg-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/master.js') }}"></script>{% endblock %}

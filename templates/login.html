@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block bodyclass %}auth{% endblock %}
+{% block shell %}
+<div class="auth-wrap">
+  <div class="auth-art">
+    <div class="auth-art-in">
+      <div class="brand big"><span class="brand-script">Studio</span><span class="brand-rd">RD</span></div>
+      <p class="auth-tag">Beautiful quotations for<br>weddings, films &amp; stories.</p>
+      <ul class="auth-points">
+        <li>Create customers &amp; quotes in minutes</li>
+        <li>Canva-style designed PDF quotation</li>
+        <li>Share on WhatsApp &amp; Email</li>
+        <li>Track follow-ups, bookings &amp; payments</li>
+      </ul>
+    </div>
+  </div>
+  <div class="auth-card">
+    <h1>Welcome back</h1>
+    <p class="muted">Log in with your mobile number.</p>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    <form method="post" class="stack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label>Mobile number (your ID)
+        <input name="mobile" type="tel" inputmode="numeric" autocomplete="username" placeholder="10-digit mobile" required autofocus>
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn primary block" type="submit">Log in</button>
+    </form>
+    <p class="auth-alt">New here? <a href="{{ url_for('signup') }}">Create your studio account</a></p>
+  </div>
+</div>
+{% endblock %}

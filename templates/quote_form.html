@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit quote' if state.id else 'New quotation' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'Edit quotation' if state.id else 'New quotation' }}</h1>
+    <p class="muted">Fill the details below – your designed PDF quote is created when you press Save.</p>
+  </div>
+</div>
+
+<div id="errors" class="flash error" hidden></div>
+
+<section class="card">
+  <h2 class="card-title"><span class="step">1</span> Company</h2>
+  <p class="muted small">Select one company – or both, if both studios are quoting together.</p>
+  <div class="chips-select" id="companies">
+    {% for c in my_companies %}
+    <label class="co-pick">
+      <input type="checkbox" value="{{ c.id }}">
+      <span>{% if c.logo %}<img src="{{ url_for('media', kind='logos', filename=c.logo) }}" alt="">{% else %}<i class="mono">{{ c.name[:1] }}</i>{% endif %}{{ c.name }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% if my_companies|length < 2 %}<p class="muted small">Tip: add your second company in <a href="{{ url_for('settings') }}#companies">Settings</a> to quote with both.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2 class="card-title"><span class="step">2</span> Customer</h2>
+  <div class="grid4">
+    <label>Mobile number <b class="req">*</b>
+      <input id="c_mobile" type="tel" inputmode="numeric" list="dl-contacts" placeholder="Type mobile – details auto-fill" autocomplete="off">
+    </label>
+    <label>Customer name <b class="req">*</b><input id="c_name" placeholder="Auto-filled from contacts"></label>
+    <label>Place <b class="req">*</b><input id="c_place" placeholder="Auto-filled from contacts"></label>
+    <label>Email ID <span class="muted">(optional)</span><input id="c_email" type="email" placeholder="Auto-filled from contacts"></label>
+  </div>
+  <p id="c_status" class="hint"></p>
+  <datalist id="dl-contacts"></datalist>
+</section>
+
+<section class="card">
+  <h2 class="card-title"><span class="step">3</span> Events &amp; services</h2>
+  <p class="muted small">Pick the main event and date, add sub events (Engagement, Haldi…), then each service with its amount. Use <b>+ Add next day</b> for multi-day weddings.</p>
+  <div id="days"></div>
+  <button type="button" class="btn ghost add-day" id="addDay">＋ Add next day</button>
+</section>
+
+<section class="card">
+  <h2 class="card-title"><span class="step">4</span> Amount &amp; discount</h2>
+  <div class="totals">
+    <div class="trow"><span>Sub total</span><b id="t_sub">₹0</b></div>
+    <div class="trow"><span>Discount %
+      <input id="t_pct" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="0" class="mini"> %</span>
+      <b id="t_disc" class="neg">− ₹0</b></div>
+    <div class="trow final"><span>Final amount</span><b id="t_final">₹0</b></div>
+  </div>
+  <label class="inline-field">Quote valid till <input id="valid_till" type="date"></label>
+</section>
+
+<section class="card">
+  <h2 class="card-title"><span class="step">5</span> Inclusions &amp; Terms</h2>
+  <div class="grid2">
+    <div>
+      <label class="lbl">Inclusions <span class="muted small">(multi-select)</span></label>
+      <div class="ms" id="ms_inclusion"></div>
+    </div>
+    <div>
+      <label class="lbl">Terms &amp; Conditions <span class="muted small">(multi-select)</span></label>
+      <div class="ms" id="ms_terms"></div>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2 class="card-title"><span class="step">6</span> Sample photos for the designed quote</h2>
+  <p class="muted small">Upload your best wedding photographs. They are blended beautifully into the cover, gallery, event pages and thank-you page. The <b>1st selected</b> photo becomes the cover. 4–8 landscape photos work best.</p>
+  <div class="photo-bar">
+    <label class="btn ghost upload-btn">⬆ Upload photos<input type="file" id="photoInput" accept="image/*" multiple hidden></label>
+    <span id="photoCount" class="muted small"></span>
+  </div>
+  <div id="photoGrid" class="photo-grid"></div>
+</section>
+
+<div class="savebar">
+  <div class="savebar-total">Final <b id="t_final2">₹0</b></div>
+  <a class="btn ghost" href="{{ url_for('master') }}">Cancel</a>
+  <button class="btn primary big" id="saveBtn" type="button">💾 Save &amp; create quote</button>
+</div>
+
+<datalist id="dl-event"></datalist>
+<datalist id="dl-subevent"></datalist>
+<datalist id="dl-service"></datalist>
+
+<script id="boot" type="application/json">{{ {'state': state, 'options': options, 'photos': photos, 'contacts': contact_list} | tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/quote.js') }}"></script>{% endblock %}

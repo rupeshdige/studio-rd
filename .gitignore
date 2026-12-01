@@ -1,0 +1,17 @@
+# secrets & local data – NEVER commit these
+.env
+.env.*
+!.env.example
+.local/
+instance/
+*.db
+*.key
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# vercel
+.vercel/

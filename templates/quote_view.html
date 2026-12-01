@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ q.number }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ q.number }} <span class="pill status-{{ q.status }}">{{ status_label[q.status] }}</span></h1>
+    <p class="muted">{{ q.cust_name }} · {{ q.cust_mobile }} · {{ q.cust_place }} — <b>{{ q.final_amt | inr }}</b> · {{ pages }} pages</p>
+  </div>
+</div>
+
+<div class="actionbar">
+  {% if server_pdf %}<a class="btn primary" href="{{ share.pdf_url }}" download>⬇ Download PDF</a>
+  {% else %}<a class="btn primary" href="{{ share.print_url }}" target="_blank" rel="noopener">⬇ Download PDF</a>{% endif %}
+  <button class="btn wa" id="btnWa" type="button">WhatsApp</button>
+  <button class="btn mail" id="btnMail" type="button">✉ Email</button>
+  <a class="btn ghost" href="{{ url_for('quote_edit', qid=q.id) }}">✎ Edit</a>
+  <a class="btn ghost" href="{{ url_for('master') }}">◫ Master</a>
+</div>
+
+<div class="preview-frame">
+  <div id="pdfBusy" class="busy" hidden>Creating your PDF…</div>
+  <iframe src="{{ url_for('quote_render', qid=q.id, embed=1) }}" title="Quote preview" id="preview"></iframe>
+</div>
+
+<dialog id="mailDlg" class="dlg">
+  <form class="stack" id="mailForm">
+    <h2 class="card-title">Email quotation</h2>
+    <label>To <input name="to" type="email" required value="{{ share.email }}" placeholder="customer@email.com"></label>
+    <label>Subject <input name="subject" value="{{ share.subject }}"></label>
+    <label>Message <textarea name="body" rows="9">{{ share.mail_body }}</textarea></label>
+    {% if not share.smtp_ready %}
+      <p class="hint warn">Direct sending is not set up (add the <code>SMTP_*</code> settings). “Open in mail app” will open your email app{% if server_pdf %} – attach the downloaded PDF{% else %} with the online quote link in the message{% endif %}.</p>
+    {% endif %}
+    <div class="dlg-actions">
+      <button class="btn ghost" type="button" data-close>Close</button>
+      <button class="btn ghost" type="button" id="mailto">Open in mail app</button>
+      {% if share.smtp_ready %}<button class="btn primary" type="submit">{{ 'Send with PDF' if server_pdf else 'Send email' }}</button>{% endif %}
+    </div>
+  </form>
+</dialog>
+
+<script id="share" type="application/json">{{ share | tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/view.js') }}"></script>{% endblock %}
