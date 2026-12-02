@@ -22,7 +22,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
-                   render_template, request, session, url_for)
+                   render_template, request, send_from_directory, session, url_for)
 from markupsafe import Markup, escape
 from PIL import Image, ImageOps
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -32,7 +32,12 @@ import db as dbmod
 from emoji_codes import EMOJI_CODES
 
 BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "public" / "static"          # served by the Vercel CDN at /static/...
+# Normal layout: public/static/ (served by the Vercel CDN). If someone uploaded css/js/fonts/emoji
+# straight into the repository root instead, the app serves them itself from there.
+STATIC_DIR = BASE_DIR / "public" / "static"
+if not STATIC_DIR.exists():
+    STATIC_DIR = BASE_DIR
+STATIC_FOLDERS = {"css", "js", "fonts", "emoji"}
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 
@@ -72,7 +77,16 @@ def _secret_key():
     return f.read_text().strip()
 
 
-app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
+app = Flask(__name__, static_folder=None)
+
+
+@app.route("/static/<path:filename>", endpoint="static")
+def static_files(filename):
+    if filename.split("/")[0] not in STATIC_FOLDERS:      # never expose app.py, .env, ...
+        abort(404)
+    resp = send_from_directory(STATIC_DIR, filename, max_age=86400)
+    return resp
+
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = _secret_key()
 app.config.update(
