@@ -22,7 +22,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
-                   render_template, request, send_from_directory, session, url_for)
+                   render_template, render_template_string, request, send_from_directory, session,
+                   url_for)
 from markupsafe import Markup, escape
 from PIL import Image, ImageOps
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -141,9 +142,35 @@ STATUSES = [("quoted", "Quoted"), ("followup", "Follow-up"),
 LOST_REASONS = ["Budget too high", "Chose another studio", "Date not available",
                 "Event cancelled / postponed", "Not responding", "Other"]
 
+_access_ready = False
+
+
+def ensure_access_columns():
+    """Adds the account-approval columns to the users table (safe to run many times).
+    Existing users stay 'approved' with no expiry date."""
+    global _access_ready
+    if _access_ready:
+        return
+    d = dbmod.DB()
+    try:
+        d.execute("SELECT pg_advisory_lock(727302)")
+        try:
+            d.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'")
+            d.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS valid_till TEXT")
+            d.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS approved_at TEXT")
+            d.commit()
+        finally:
+            d.execute("SELECT pg_advisory_unlock(727302)")
+            d.commit()
+    finally:
+        d.close()
+    _access_ready = True
+
+
 def get_db():
     if "db" not in g:
         dbmod.ensure_schema()
+        ensure_access_columns()
         g.db = dbmod.DB()
     return g.db
 
@@ -272,6 +299,34 @@ def jload(s, default):
         return default
 
 
+# ---- account approval -------------------------------------------------------------------------
+ADMIN_MOBILE = normalize_mobile(os.environ.get("ADMIN_MOBILE", "7397918997")) or "7397918997"
+ADMIN_CONTACT = os.environ.get("ADMIN_CONTACT", "admin of RD Studio – Rupesh Dige – 7397918997")
+
+
+def is_admin(u):
+    return bool(u) and u["mobile"] == ADMIN_MOBILE
+
+
+def access_problem(u):
+    """None if this user may use the system, otherwise the message to show."""
+    if is_admin(u):
+        return None
+    st = u["status"] or "approved"
+    if st == "pending":
+        return f"Your account request is waiting for approval. Please connect with {ADMIN_CONTACT}."
+    if st != "approved":
+        return f"Your account is not active. Please connect with {ADMIN_CONTACT}."
+    vt = u["valid_till"]
+    if vt and vt < today().isoformat():
+        try:
+            nice = date.fromisoformat(vt).strftime("%d %b %Y")
+        except ValueError:
+            nice = vt
+        return f"Your login expired on {nice}. Please connect with {ADMIN_CONTACT}."
+    return None
+
+
 def current_user():
     uid = session.get("uid")
     if not uid:
@@ -280,7 +335,22 @@ def current_user():
         g._user = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         if g._user is None:
             session.clear()
+        else:
+            problem = access_problem(g._user)
+            if problem:                       # blocked / expired while logged in -> log out now
+                session.clear()
+                flash(problem, "error")
+                g._user = None
     return g._user
+
+
+def admin_required(f):
+    @wraps(f)
+    def wrapper(*a, **kw):
+        if not is_admin(current_user()):
+            abort(404)
+        return f(*a, **kw)
+    return wrapper
 
 
 def login_required(f):
@@ -421,8 +491,9 @@ def signup():
                 flash(e, "error")
             return render_template("signup.html", form=f)
         uid = db.insert(
-            "INSERT INTO users(mobile,owner_name,password_hash,welcome_text) VALUES (?,?,?,?)",
-            (mobile, owner, generate_password_hash(pw), DEFAULT_WELCOME))
+            "INSERT INTO users(mobile,owner_name,password_hash,welcome_text,status) VALUES (?,?,?,?,?)",
+            (mobile, owner, generate_password_hash(pw), DEFAULT_WELCOME,
+             "approved" if mobile == ADMIN_MOBILE else "pending"))
         logo = None
         if request.files.get("logo") and request.files["logo"].filename:
             logo = save_image(request.files["logo"], "logos", uid)
@@ -431,10 +502,15 @@ def signup():
         seed_options(db, uid)
         db.commit()
         session.clear()
-        session["uid"] = uid
-        session.permanent = True
-        flash("Welcome to Studio RD! Upload your logo and portfolio link in Settings.", "ok")
-        return redirect(url_for("settings"))
+        if mobile == ADMIN_MOBILE:
+            session["uid"] = uid
+            session.permanent = True
+            flash("Welcome to Studio RD! Upload your logo and portfolio link in Settings.", "ok")
+            return redirect(url_for("settings"))
+        flash("Thank you! Your request has been sent to the admin of RD Studio. "
+              "You can log in once it is approved. For a quick approval contact "
+              f"{ADMIN_CONTACT}.", "ok")
+        return redirect(url_for("login"))
     return render_template("signup.html", form={})
 
 
@@ -446,14 +522,203 @@ def login():
         mobile = normalize_mobile(request.form.get("mobile"))
         u = get_db().execute("SELECT * FROM users WHERE mobile=?", (mobile,)).fetchone() if mobile else None
         if u and check_password_hash(u["password_hash"], request.form.get("password") or ""):
+            problem = access_problem(u)
+            if problem:
+                flash(problem, "error")
+                return render_template("login.html")
             session.clear()
             session["uid"] = u["id"]
             session.permanent = True
+            if is_admin(u):
+                n = get_db().execute("SELECT COUNT(*) FROM users WHERE status='pending'").fetchone()[0]
+                if n:
+                    flash(f"{n} account request(s) waiting for your approval → open Admin (top-right button).", "ok")
             nxt = request.args.get("next") or ""
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("master"))
         time.sleep(0.6)
         flash("Mobile number or password is incorrect.", "error")
     return render_template("login.html")
+
+
+# --------------------------------------------------------------------------- #
+# Admin: approve requests, set the login period
+# --------------------------------------------------------------------------- #
+ADMIN_HTML = """{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<style>
+  .adm-t{width:100%;border-collapse:collapse;font-size:14px}
+  .adm-t th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px;border-bottom:1px solid var(--line)}
+  .adm-t td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .adm-f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .adm-f select,.adm-f input{width:auto;margin:0;padding:7px 9px;font-size:13px}
+  .st{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+  .st.pending{background:#fff3da;color:#9a6a0c}.st.approved{background:#eaf6ef;color:#1d6a43}
+  .st.blocked{background:#fdeceb;color:#9c2f28}.st.expired{background:#eee;color:#555}
+  .scroll{overflow-x:auto}
+</style>
+<div class="card">
+  <div class="card-head"><h2 class="card-title">👑 Admin – account requests</h2>
+    <a class="btn small" href="{{ url_for('master') }}">← Back to Master</a></div>
+  <p class="muted small">Choose how long the login should work, then press <b>Approve</b>. After the end date the user cannot log in and sees:
+  “Please connect with {{ admin_contact }}”.</p>
+</div>
+
+{% macro actions(u, label) %}
+<form class="adm-f" method="post" action="{{ url_for('admin_user', uid=u.id) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <select name="period" onchange="this.form.date.style.display = this.value=='custom' ? '' : 'none'">
+    <option value="30">30 days</option><option value="90">3 months</option>
+    <option value="180">6 months</option><option value="365" selected>1 year</option>
+    <option value="none">No expiry</option><option value="custom">Pick end date…</option>
+  </select>
+  <input type="date" name="date" style="display:none">
+  <button class="btn small primary" name="action" value="approve">{{ label }}</button>
+  {% if u.status != 'blocked' %}<button class="btn small danger" name="action" value="block">{{ 'Reject' if u.status=='pending' else 'Block' }}</button>{% endif %}
+  <button class="btn small danger" name="action" value="delete" onclick="return confirm('Delete this user and ALL their quotes, contacts and photos? This cannot be undone.')">Delete</button>
+</form>
+{% endmacro %}
+
+<div class="card">
+  <h3 class="card-title">⏳ Waiting for approval ({{ pending|length }})</h3>
+  {% if not pending %}<p class="muted">No pending requests.</p>{% else %}
+  <div class="scroll"><table class="adm-t"><tr><th>Name / Company</th><th>Mobile</th><th>Requested</th><th>Approve for</th></tr>
+  {% for u in pending %}<tr>
+    <td><b>{{ u.company or '—' }}</b><br><span class="muted small">{{ u.owner_name or '' }}</span></td>
+    <td>{{ u.mobile }}</td><td>{{ (u.created_at or '')[:10] }}</td>
+    <td>{{ actions(u, 'Approve') }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
+</div>
+
+<div class="card">
+  <h3 class="card-title">👥 All users ({{ others|length }})</h3>
+  {% if not others %}<p class="muted">No other users yet.</p>{% else %}
+  <div class="scroll"><table class="adm-t"><tr><th>Name / Company</th><th>Mobile</th><th>Status</th><th>Valid till</th><th>Quotes</th><th>Change</th></tr>
+  {% for u in others %}<tr>
+    <td><b>{{ u.company or '—' }}</b><br><span class="muted small">{{ u.owner_name or '' }}</span></td>
+    <td>{{ u.mobile }}</td>
+    <td><span class="st {{ u.state }}">{{ u.state|capitalize }}</span></td>
+    <td>{{ u.valid_nice }}{% if u.days_left is not none and u.state == 'approved' %}<br><span class="muted small">{{ u.days_left }} day(s) left</span>{% endif %}</td>
+    <td>{{ u.quotes }}</td>
+    <td>{{ actions(u, 'Extend' if u.status == 'approved' else 'Approve') }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
+</div>
+<p class="muted small">Extending adds the time on top of the current end date (or from today if it already expired).
+Your own admin account (mobile {{ admin_mobile }}) never expires.</p>
+{% endblock %}
+"""
+
+
+def _admin_rows():
+    db = get_db()
+    rows = db.execute("""SELECT u.*, (SELECT name FROM companies c WHERE c.user_id=u.id ORDER BY sort, id LIMIT 1) AS company,
+                         (SELECT COUNT(*) FROM quotes q WHERE q.user_id=u.id) AS quotes
+                         FROM users u WHERE u.mobile <> ? ORDER BY u.id DESC""", (ADMIN_MOBILE,)).fetchall()
+    t = today()
+    pending, others = [], []
+    for r in rows:
+        u = dict(r)
+        vt = u.get("valid_till")
+        u["valid_nice"], u["days_left"] = "No expiry", None
+        expired = False
+        if vt:
+            try:
+                d = date.fromisoformat(vt)
+                u["valid_nice"] = d.strftime("%d %b %Y")
+                u["days_left"] = (d - t).days
+                expired = d < t
+            except ValueError:
+                u["valid_nice"] = vt
+        st = u.get("status") or "approved"
+        u["status"] = st
+        u["state"] = "expired" if (st == "approved" and expired) else st
+        (pending if st == "pending" else others).append(u)
+    pending.sort(key=lambda x: x["id"])
+    return pending, others
+
+
+@app.route("/admin")
+@login_required
+@admin_required
+def admin_home():
+    pending, others = _admin_rows()
+    return render_template_string(ADMIN_HTML, pending=pending, others=others, active="admin",
+                                  admin_contact=ADMIN_CONTACT, admin_mobile=ADMIN_MOBILE)
+
+
+@app.route("/admin/user/<int:uid>", methods=["POST"])
+@login_required
+@admin_required
+def admin_user(uid):
+    db = get_db()
+    u = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not u or u["mobile"] == ADMIN_MOBILE:
+        abort(404)
+    action = request.form.get("action")
+    name = u["owner_name"] or u["mobile"]
+    if action == "delete":
+        # companies, quotes, photos and uploaded images are removed automatically (ON DELETE CASCADE)
+        db.execute("DELETE FROM users WHERE id=?", (uid,))
+        db.commit()
+        flash(f"{name} deleted.", "ok")
+    elif action == "block":
+        db.execute("UPDATE users SET status='blocked' WHERE id=?", (uid,))
+        db.commit()
+        flash(f"{name} blocked – cannot log in.", "ok")
+    elif action == "approve":
+        period = request.form.get("period") or "365"
+        t = today()
+        if period == "none":
+            valid = None
+        elif period == "custom":
+            try:
+                valid = date.fromisoformat(request.form.get("date") or "")
+            except ValueError:
+                flash("Please pick a valid end date.", "error")
+                return redirect(url_for("admin_home"))
+        else:
+            try:
+                days = int(period)
+            except ValueError:
+                abort(400)
+            base = t
+            if u["status"] == "approved" and u["valid_till"]:
+                try:
+                    base = max(t, date.fromisoformat(u["valid_till"]))
+                except ValueError:
+                    pass
+            valid = base + timedelta(days=days)
+        db.execute("UPDATE users SET status='approved', valid_till=?, approved_at=CURRENT_TIMESTAMP WHERE id=?",
+                   (valid.isoformat() if valid else None, uid))
+        db.commit()
+        flash(f"{name} approved – valid till {valid.strftime('%d %b %Y') if valid else 'no expiry'}.", "ok")
+    else:
+        abort(400)
+    return redirect(url_for("admin_home"))
+
+
+@app.after_request
+def admin_button(resp):
+    """Floating 'Admin' button (with pending count) for the admin on every normal page."""
+    try:
+        if (resp.status_code != 200 or resp.mimetype != "text/html" or resp.direct_passthrough
+                or request.path.startswith(("/admin", "/s/", "/static")) or request.path.endswith("/render")):
+            return resp
+        u = g.get("_user")
+        if not is_admin(u) or "db" not in g:
+            return resp
+        n = g.db.execute("SELECT COUNT(*) FROM users WHERE status='pending'").fetchone()[0]
+        badge = (f'<span style="background:#c2453d;color:#fff;border-radius:999px;padding:1px 8px;margin-left:6px;'
+                 f'font-size:12px">{n}</span>') if n else ""
+        btn = ('<a href="/admin" style="position:fixed;right:16px;bottom:16px;z-index:99;background:#1a1411;color:#e7cb92;'
+               'padding:11px 18px;border-radius:999px;font:600 13px Montserrat,sans-serif;text-decoration:none;'
+               f'box-shadow:0 6px 20px rgba(0,0,0,.25)">👑 Admin{badge}</a>')
+        html = resp.get_data(as_text=True)
+        if "</body>" in html:
+            resp.set_data(html.replace("</body>", btn + "</body>", 1))
+    except Exception:  # noqa: BLE001  (never break a page because of the helper button)
+        pass
+    return resp
 
 
 @app.route("/logout", methods=["POST"])
